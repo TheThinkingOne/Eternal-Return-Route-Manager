@@ -22,3 +22,19 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Vercel
+.vercel/
+
+# Duplicate asset folder
+er_png_assets/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Backups
+*.zip
+*.dump
+*.backup
