@@ -15,7 +15,7 @@ import {
 } from "../api/teamRouteMakerApi";
 import { MATERIAL_CATALOG } from "../data/materialCatalog";
 import { searchAndSortCharacters } from "../utils/characterSearch";
-import ItemHoverTooltip from "../components/item/ItemHoverToolTip";
+import ItemHoverTooltip from "../components/item/ItemHoverTooltip";
 import "../styles/team-route.css";
 
 type Slot = "weapon" | "chest" | "head" | "arm" | "leg";

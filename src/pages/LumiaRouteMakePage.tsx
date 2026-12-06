@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { searchAndSortCharacters } from "../utils/characterSearch";
 import { filterLateGameItemOptions } from "../utils/lateGameItemFilter";
-import ItemHoverTooltip from "../components/item/ItemHoverToolTip";
+import ItemHoverTooltip from "../components/item/ItemHoverTooltip";
 
 import {
 
