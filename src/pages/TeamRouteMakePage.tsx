@@ -14,6 +14,8 @@ import {
   type TeamRouteMakeResponse, type TeamTransfer,
 } from "../api/teamRouteMakerApi";
 import { MATERIAL_CATALOG } from "../data/materialCatalog";
+import { searchAndSortCharacters } from "../utils/characterSearch";
+import ItemHoverTooltip from "../components/item/ItemHoverToolTip";
 import "../styles/team-route.css";
 
 type Slot = "weapon" | "chest" | "head" | "arm" | "leg";
@@ -82,11 +84,13 @@ function Material({ itemCode, quantity, small = false }: { itemCode: number; qua
   const meta = MATERIAL_CATALOG[itemCode];
   const title = meta?.name || `재료 #${itemCode}`;
   return (
-    <span className={`team-material ${small ? "team-material-small" : ""}`} title={`${title} (#${itemCode})`}>
+    <ItemHoverTooltip itemCode={itemCode} className="team-material-hover">
+    <span className={`team-material ${small ? "team-material-small" : ""}`} aria-label={`${title} (#${itemCode})`}>
       <GameImage src={meta ? `/assets/craftitems/${meta.slug}.png` : null} alt={title} className="team-material-image" />
       <span className="team-material-name">{title}</span>
       {quantity !== undefined && <b className="team-quantity">×{quantity}</b>}
     </span>
+    </ItemHoverTooltip>
   );
 }
 function ItemPicker({ options, member, slot, onSelect, onClose }: {
@@ -105,10 +109,12 @@ function ItemPicker({ options, member, slot, onSelect, onClose }: {
         <div className="team-item-grid">
           {list.map((item) => {
             return (
-              <button className="team-item-choice" key={item.itemCode} onClick={() => { onSelect(item); onClose(); }}>
+              <ItemHoverTooltip key={item.itemCode} itemCode={item.itemCode}>
+              <button className="team-item-choice" onClick={() => { onSelect(item); onClose(); }}>
                 <GameImage src={equipUrl(item, slot, member.weaponType)} alt={itemName(item)} className="team-equip-img" />
                 <span>{itemName(item)}</span>
               </button>
+              </ItemHoverTooltip>
             );
           })}
           {list.length === 0 && <p className="team-muted">선택 가능한 아이템이 없어.</p>}
@@ -305,10 +311,11 @@ export default function TeamRouteMakePage() {
   const canSubmit = members.every(m => m.characterNum !== null && !!m.weaponType && selectedCodes(m).length === 5)
     && (destinationMode === "AUTO" || meetingRegionId !== "") && !requesting;
   const characterMap = useMemo(() => new Map(characters.map(c => [c.characterNum, c])), [characters]);
-  const characterList = useMemo(() => characters.filter(c => {
-    const search = pickerSearch.trim().toLowerCase();
-    return !search || [c.charKorName, c.charName, String(c.characterNum)].filter(Boolean).join(" ").toLowerCase().includes(search);
-  }), [characters, pickerSearch]);
+  const characterList = useMemo(() => searchAndSortCharacters(
+    characters,
+    pickerSearch,
+    (c) => [c.charKorName || c.charName, c.charName, c.charCode, String(c.characterNum)],
+  ), [characters, pickerSearch]);
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -357,12 +364,14 @@ export default function TeamRouteMakePage() {
               {SLOTS.map(s => {
                 const chosen = m.selected[s.slot];
                 const optionsForSlot = (opts?.[s.optionKey] as RouteEquipItemOption[] | undefined) || [];
-                return <button key={s.slot} type="button" className={`team-gear-slot ${chosen ? "selected" : ""}`}
-                  disabled={!opts || !optionsForSlot.length} title={`${s.label}: ${itemName(chosen)}`}
+                const gearButton = <button type="button" className={`team-gear-slot ${chosen ? "selected" : ""}`}
+                  disabled={!opts || !optionsForSlot.length} title={chosen ? undefined : `${s.label}: ${itemName(chosen)}`}
                   onClick={() => setItemPicker({ player: index, slot: s.slot })}>
                   {chosen ? <GameImage src={equipUrl(chosen, s.slot, m.weaponType)} className="team-equip-img" alt={itemName(chosen)} /> : <span className="team-empty-gear">+</span>}
                   <b>{s.label}</b><small>{chosen ? itemName(chosen) : "선택"}</small>
                 </button>;
+                return chosen ? <ItemHoverTooltip key={s.slot} itemCode={chosen.itemCode}>{gearButton}</ItemHoverTooltip>
+                  : <span className="team-gear-empty-wrapper" key={s.slot}>{gearButton}</span>;
               })}
             </div>
           </section>;
@@ -388,9 +397,9 @@ export default function TeamRouteMakePage() {
         <div className="team-settings-panel">
           <h3>추천 기준</h3>
           <label className="team-radio"><input type="radio" name="mode" checked={optimizationMode === "MIN_DELIVERY"}
-            onChange={() => { setOptimizationMode("MIN_DELIVERY"); clearResults(); }} /><span><b>배달 최소화</b><small>크레딧 소비가 적은 루트 우선</small></span></label>
+            onChange={() => { setOptimizationMode("MIN_DELIVERY"); clearResults(); }} /><span><b>배달 최소화</b><small>크레딧 소비가 적은 루트를 우선으로 추천합니다.</small></span></label>
           <label className="team-radio"><input type="radio" name="mode" checked={optimizationMode === "EASY_FARMING"}
-            onChange={() => { setOptimizationMode("EASY_FARMING"); clearResults(); }} /><span><b>간편한 팀 파밍 우선</b><small>배달을 허용하고 추가 채집·교환 부담을 최소화</small></span></label>
+            onChange={() => { setOptimizationMode("EASY_FARMING"); clearResults(); }} /><span><b>간편한 팀 파밍 우선</b><small>배달을 허용하고 추가 채집·교환 부담을 최소화합니다.</small></span></label>
         </div>
       </div>
       <div className="team-submit-row">
@@ -403,7 +412,7 @@ export default function TeamRouteMakePage() {
     {response && <section className="team-section team-results" aria-live="polite">
       <div className="team-section-title"><div><span className="team-step">03</span><h2>팀 루트 추천 결과</h2></div><p>검사 {response.totalExaminedCandidates.toLocaleString()}개 조합 · 추천 {response.candidates.length}개</p></div>
       <div className="team-result-banner"><b>{response.optimizationMode === "MIN_DELIVERY" ? "배달 최소화" : "간편 파밍 우선"}</b><span>{destinationMode === "AUTO" ? "합류 지역 자동 추천" : `${regions.find(x => x.regionId === meetingRegionId)?.regionName || "선택 지역"} 고정 합류`}</span></div>
-      {!response.candidates.length ? <div className="team-empty-state">이 조건을 만족하는 후보가 없어. 다른 합류 지역 또는 추천 기준으로 다시 검색해 줘.</div> : <>
+      {!response.candidates.length ? <div className="team-empty-state">이 조건을 만족하는 후보가 없습니다. 다른 합류 지역 또는 추천 기준으로 다시 검색해주세요.</div> : <>
         <p className="team-results-heading">상위 3개 · 캐릭터와 전달/배달 상세</p>
         <div className="team-featured-results">
           {response.candidates.slice(0, 3).map((candidate, idx) => <CandidateCard key={`${idx}-${candidate.meetingRegion.regionId}`} candidate={candidate} rank={idx+1} characters={characters} detailed />)}
@@ -424,8 +433,8 @@ export default function TeamRouteMakePage() {
     {characterPicker !== null && <div className="team-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setCharacterPicker(null); }}>
       <div className="team-modal" role="dialog" aria-modal="true" aria-label={`${characterPicker+1}번 플레이어 캐릭터 선택`}>
         <div className="team-modal-header"><h3>{characterPicker+1}P · 실험체 선택</h3><button className="team-plain-button" onClick={() => setCharacterPicker(null)}>닫기 ×</button></div>
-        <input className="team-field" autoFocus placeholder="실험체 이름 검색" value={pickerSearch} onChange={e => setPickerSearch(e.target.value)} />
-        {charactersLoading ? <p>불러오는 중...</p> : <div className="team-character-grid">{characterList.map(c => <button key={c.characterNum} type="button" className="team-character-choice"
+        <input className="team-field" autoFocus placeholder="이름·초성(ㅇㅁ)·코드 검색" value={pickerSearch} onChange={e => setPickerSearch(e.target.value)} />
+        {charactersLoading ? <p>불러오는 중...</p> : <div className="team-character-grid">{characterList.length === 0 && <p className="team-muted">검색 결과가 없습니다.</p>}{characterList.map(c => <button key={c.characterNum} type="button" className="team-character-choice"
           onClick={() => { const idx = characterPicker; const weapon = c.weaponTypes?.[0]?.weaponType || "";
             editMember(idx, { characterNum: c.characterNum, weaponType: weapon, selected: emptyGear() }); setCharacterPicker(null); }}>
           <GameImage src={portraitUrl(c)} alt={c.charKorName || c.charName} className="team-character-choice-img" />

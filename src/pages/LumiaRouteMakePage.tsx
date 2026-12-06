@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { searchAndSortCharacters } from "../utils/characterSearch";
+import { filterLateGameItemOptions } from "../utils/lateGameItemFilter";
+import ItemHoverTooltip from "../components/item/ItemHoverToolTip";
 
 import {
 
@@ -614,7 +617,8 @@ function MaterialIconChip({
 
   return (
 
-    <span className={"er-material-icon-chip" + (compact ? " compact" : "")} title={title}>
+    <ItemHoverTooltip itemCode={itemCode} className="er-material-chip-hover">
+    <span className={"er-material-icon-chip" + (compact ? " compact" : "")} aria-label={title}>
 
       {imageUrl ? (
 
@@ -659,6 +663,7 @@ function MaterialIconChip({
       {count !== undefined && <em>× {count}</em>}
 
     </span>
+    </ItemHoverTooltip>
 
   );
 
@@ -858,7 +863,7 @@ export default function LumiaRouteMakePage() {
 
         if (!mounted) return;
 
-        setLateGameItemOptions(options);
+        setLateGameItemOptions(filterLateGameItemOptions(options));
 
       })
 
@@ -920,37 +925,16 @@ export default function LumiaRouteMakePage() {
 
   const filteredCharacters = useMemo(() => {
 
-    const keyword = query.trim().toLowerCase();
+    const searched = searchAndSortCharacters(characters, query, (character) => [
+      character.charKorName || character.charName,
+      character.charName,
+      character.charCode,
+      String(character.characterNum),
+    ]);
 
-
-
-    return characters.filter((character) => {
-
-      const matchesKeyword = keyword
-
-        ? [character.charName, character.charKorName, character.charCode]
-
-            .filter(Boolean)
-
-            .join(" ")
-
-            .toLowerCase()
-
-            .includes(keyword)
-
-        : true;
-
-
-
-      const matchesWeapon =
-
-        weaponFilter === "ALL" || getCharacterWeaponTypes(character).includes(weaponFilter);
-
-
-
-      return matchesKeyword && matchesWeapon;
-
-    });
+    return searched.filter((character) =>
+      weaponFilter === "ALL" || getCharacterWeaponTypes(character).includes(weaponFilter),
+    );
 
   }, [characters, query, weaponFilter]);
 
@@ -1201,7 +1185,7 @@ export default function LumiaRouteMakePage() {
 
                 type="search"
 
-                placeholder="실험체 이름 또는 코드 검색..."
+                placeholder="이름·초성(ㅇㅁ)·코드 검색..."
 
                 value={query}
 
@@ -1735,7 +1719,10 @@ export default function LumiaRouteMakePage() {
 
                 <span>{slot.title}</span>
 
-                <strong>{formatItemName(selectedItems[slot.key])}</strong>
+                {selectedItems[slot.key] ?
+                  <ItemHoverTooltip itemCode={selectedItems[slot.key]!.itemCode}>
+                    <strong>{formatItemName(selectedItems[slot.key])}</strong>
+                  </ItemHoverTooltip> : <strong>{formatItemName(null)}</strong>}
 
               </div>
 
@@ -1754,7 +1741,10 @@ export default function LumiaRouteMakePage() {
 
                 <span>{slot.title}</span>
 
-                <strong>{formatItemName(selectedLateGameItems[slot.key])}</strong>
+                {selectedLateGameItems[slot.key] ?
+                  <ItemHoverTooltip itemCode={selectedLateGameItems[slot.key]!.itemCode}>
+                    <strong>{formatItemName(selectedLateGameItems[slot.key])}</strong>
+                  </ItemHoverTooltip> : <strong>{formatItemName(null)}</strong>}
 
               </div>
 
@@ -1890,15 +1880,14 @@ function ItemSlotPicker({
 
             return (
 
+              <ItemHoverTooltip key={item.itemCode} itemCode={item.itemCode}>
               <button
-
-                key={item.itemCode}
 
                 className={"er-item-card grade-" + gradeClassName + (selected ? " active" : "")}
 
                 onClick={() => onSelect(item)}
 
-                title={`${name} (${item.itemCode})`}
+                aria-label={`${name} (${item.itemCode}) 상세 보기`}
 
               >
 
@@ -1934,6 +1923,7 @@ function ItemSlotPicker({
                 </div>
 
               </button>
+              </ItemHoverTooltip>
 
             );
 

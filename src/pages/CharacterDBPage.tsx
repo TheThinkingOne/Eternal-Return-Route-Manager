@@ -2,33 +2,23 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import CharDBGrid from "../components/CharacterDBGrid";
 import { useCharDBList } from "../hooks/useCharacterDBList";
+import { searchAndSortCharacters } from "../utils/characterSearch";
 
 export default function CharDBPage() {
   const { data, loading, error } = useCharDBList();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
 
-  const filteredCharacters = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
-
-    if (!keyword) {
-      return data;
-    }
-
-    return data.filter((character) => {
-      const names = [
-        character.charName,
-        character.charKorName,
-        character.charCode,
-        String(character.characterNum),
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-
-      return names.includes(keyword);
-    });
-  }, [data, query]);
+  const filteredCharacters = useMemo(() => searchAndSortCharacters(
+    data,
+    query,
+    (character) => [
+      character.charKorName || character.charName,
+      character.charName,
+      character.charCode,
+      String(character.characterNum),
+    ],
+  ), [data, query]);
 
   return (
     <div className="er-page">
@@ -55,7 +45,7 @@ export default function CharDBPage() {
         <input
           className="er-search"
           type="search"
-          placeholder="이름, 코드, 번호로 검색..."
+          placeholder="이름·초성(ㅇㅁ)·코드·번호 검색..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

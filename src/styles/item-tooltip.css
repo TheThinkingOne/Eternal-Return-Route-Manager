@@ -1,0 +1,48 @@
+.er-tooltip-anchor { display: block; min-width: 0; }
+.er-tooltip-anchor > button { width: 100%; height: 100%; }
+.er-item-tooltip {
+  box-sizing: border-box; position: fixed; z-index: 2100; max-width: calc(100vw - 24px);
+  max-height: min(76vh, 630px); overflow-y: auto; overscroll-behavior: contain;
+  background: #121a2a; color: #e8edf9; border: 1px solid #5e7194;
+  border-radius: 14px; box-shadow: 0 16px 54px #000b; padding: 15px;
+  font: 13px/1.48 system-ui, sans-serif; text-align: left;
+}
+.er-tooltip-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.er-tooltip-header > div:last-child { display: grid; justify-items: start; gap: 2px; }
+.er-tooltip-header strong { font-size: 16px; }
+.er-tooltip-header small { font-size: 11px; color: #a3b0c8; }
+.er-tooltip-header em { color: #d9b7ff; font-size: 11px; font-style: normal; }
+.er-tooltip-main-image { width: 52px; height: 52px; flex: none; }
+.er-tooltip-main-image img, .er-tooltip-material-pic img { width: 100%; height: 100%; object-fit: contain; }
+.er-tooltip-image-fallback { display: grid; place-items: center; height: 100%; background: #24314b; border-radius: 7px; color: #c6d0e3; }
+.er-tooltip-section { padding: 11px 0; border-top: 1px solid #30405b; }
+.er-tooltip-section h4 { font-size: 12px; letter-spacing: .01em; margin: 0 0 9px; color: #d4b1ff; }
+.er-tooltip-section h4 small { font-size: 11px; color: #96a3bc; font-weight: normal; }
+.er-tooltip-stat-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px 14px; }
+.er-tooltip-stat-grid > div { display: flex; justify-content: space-between; min-width: 0; gap: 6px; font-size: 11px; }
+.er-tooltip-stat-grid span { color: #b7c2d9; }
+.er-tooltip-stat-grid b { color: #f1f5ff; white-space: nowrap; }
+.er-tooltip-effect { margin: 5px 0; white-space: pre-line; font-size: 11px; color: #d2d9ea; }
+.er-tooltip-materials { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+.er-tooltip-material { display: flex; align-items: center; gap: 5px; padding: 5px 7px; border: 1px solid #384966; border-radius: 8px; background: #1b2941; min-width: 0; cursor: help; }
+.er-tooltip-material:hover, .er-tooltip-material:focus-visible { border-color: #bea2fa; background: #283655; outline: none; }
+.er-tooltip-material-pic { width: 24px; height: 24px; flex: none; }
+.er-tooltip-material-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
+.er-tooltip-material b { margin-left: auto; font-size: 11px; color: #e5c5fc; }
+.er-tooltip-help { margin: 7px 0 0; color: #91a0b9; font-size: 11px; }
+.er-tooltip-region-panel { border-radius: 10px; border: 1px solid #5c6b87; background: #24334b; padding: 10px 12px; }
+.er-tooltip-region-panel strong { display: block; color: #f5e0a9; font-size: 12px; }
+.er-tooltip-region-panel p { margin: 5px 0; font-size: 11px; color: #cdd8eb; }
+.er-tooltip-region-panel .er-tooltip-subrecipe { color: #e6c5ff; }
+.er-tooltip-region-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.er-tooltip-region-tags span { padding: 2px 7px; font-size: 11px; border-radius: 7px; background: #162239; border: 1px solid #496387; }
+.er-tooltip-status { padding: 12px; font-size: 12px; }
+.er-tooltip-error { color: #ffb3b3; }
+@media (max-width: 620px) { .er-tooltip-stat-grid { grid-template-columns: 1fr; } .er-tooltip-materials { grid-template-columns: 1fr; } }
+
+.er-material-chip-hover { display: inline-block; vertical-align: middle; }
+.team-gear-empty-wrapper { display: block; min-width: 0; }
+.team-gear-empty-wrapper > button { width: 100%; height: 100%; }
+.team-material-hover { display: inline-block; }
+
+.er-tooltip-child-stats { border-top: 1px solid #52617c; margin-top: 8px; padding-top: 8px; }
