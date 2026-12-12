@@ -71,22 +71,20 @@ function ItemDetailPanel({ itemCode, detail, error, loading }: {
     {detail.uniqueEffects.length > 0 && <section className="er-tooltip-section">
       <h4>고유 효과</h4>{detail.uniqueEffects.map((effect, index) => <p className="er-tooltip-effect" key={index}>{effect}</p>)}
     </section>}
-    {detail.directMaterials.length > 0 && <section className="er-tooltip-section">
-      <h4>직접 조합 재료</h4>
-      <div className="er-tooltip-materials">{detail.directMaterials.map((m, index) =>
-        <Material key={`${m.itemCode}-${index}`} material={m} onFocusMaterial={setMaterial} />)}</div>
-    </section>}
     {detail.baseMaterials.length > 0 && <section className="er-tooltip-section">
       <h4>최하위 제작재료 <small>{detail.baseMaterials.length}종</small></h4>
       <div className="er-tooltip-materials">{detail.baseMaterials.map((m, index) =>
         <Material key={`${m.itemCode}-${index}`} material={m} onFocusMaterial={setMaterial} />)}</div>
       <p className="er-tooltip-help">재료 위에 마우스를 올리면 파밍 지역이 표시됩니다.</p>
     </section>}
-    {detail.directMaterials.length === 0 && detail.baseMaterials.length === 0 &&
+    {detail.baseMaterials.length === 0 &&
       <p className="er-tooltip-help">해당 아이템은 등록된 제작식이 없습니다.</p>}
     {material && <MaterialRegions material={material} />}
   </>;
 }
+
+// Avoid covering the item selection grid when the pointer only passes over a card.
+const HOVER_OPEN_DELAY_MS = 400;
 
 /** Hover/focus popover. Portal prevents clipping by modal scrolling and card overflow. */
 export default function ItemHoverTooltip({ itemCode, children, className = "" }: {
@@ -94,6 +92,7 @@ export default function ItemHoverTooltip({ itemCode, children, className = "" }:
 }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<CSSProperties>({});
   const [detail, setDetail] = useState<ItemDetail | null>(null);
@@ -101,12 +100,17 @@ export default function ItemHoverTooltip({ itemCode, children, className = "" }:
   const [loading, setLoading] = useState(false);
 
   const cancelHide = useCallback(() => {
-    if (hideTimer.current !== null) { clearTimeout(hideTimer.current); hideTimer.current = null; }
+    if (hideTimer.current !== null) {
+      clearTimeout(hideTimer.current);
+      hideTimer.current = null;
+    }
   }, []);
-  const delayHide = useCallback(() => {
-    cancelHide();
-    hideTimer.current = setTimeout(() => setOpen(false), 180);
-  }, [cancelHide]);
+  const cancelShow = useCallback(() => {
+    if (showTimer.current !== null) {
+      clearTimeout(showTimer.current);
+      showTimer.current = null;
+    }
+  }, []);
   const show = useCallback(() => {
     cancelHide();
     const rect = anchor.current?.getBoundingClientRect();
@@ -119,8 +123,23 @@ export default function ItemHoverTooltip({ itemCode, children, className = "" }:
     }
     setOpen(true);
   }, [cancelHide]);
+  const scheduleShow = useCallback(() => {
+    cancelHide();
+    cancelShow();
+    if (!open) {
+      showTimer.current = setTimeout(show, HOVER_OPEN_DELAY_MS);
+    }
+  }, [cancelHide, cancelShow, open, show]);
+  const delayHide = useCallback(() => {
+    cancelShow(); // A quick pointer pass must never open a tooltip later.
+    cancelHide();
+    hideTimer.current = setTimeout(() => setOpen(false), 180);
+  }, [cancelHide, cancelShow]);
 
-  useEffect(() => () => cancelHide(), [cancelHide]);
+  useEffect(() => () => {
+    cancelHide();
+    cancelShow();
+  }, [cancelHide, cancelShow]);
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -135,8 +154,8 @@ export default function ItemHoverTooltip({ itemCode, children, className = "" }:
   }, [itemCode, open]);
 
   return <span ref={anchor} className={`er-tooltip-anchor ${className}`}
-      onMouseEnter={show} onMouseLeave={delayHide}
-      onFocusCapture={show} onBlurCapture={delayHide}>
+      onMouseEnter={scheduleShow} onMouseLeave={delayHide}
+      onFocusCapture={scheduleShow} onBlurCapture={delayHide}>
     {children}
     {open && typeof document !== "undefined" && createPortal(
       <div className="er-item-tooltip" role="tooltip" style={position}
