@@ -1,0 +1,118 @@
+/* 1인 / 3인 루트 제작 공통 최근 검색 카드 */
+.er-recent-presets { margin: 24px 0; padding: 20px 22px; background: #151d2c; border: 1px solid #34425c; border-radius: 18px; }
+.er-recent-presets-head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+.er-recent-presets-head h2 { margin: 0; font-size: 18px; color: #e8eaf5; }
+.er-recent-presets-head p, .er-preset-note, .er-presets-empty { margin: 5px 0 0; color: #a5b0c5; font-size: 12px; line-height: 1.5; }
+.er-recent-presets-head > span { color: #bca4e3; flex-shrink: 0; font-size: 12px; }
+.er-preset-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,265px),1fr)); gap: 10px; }
+.er-preset-entry { min-width: 0; position: relative; background: #101827; border: 1px solid #394563; border-radius: 12px; }
+.er-preset-entry:focus-within, .er-preset-entry:hover { border-color: #a077d9; }
+.er-preset-load { box-sizing: border-box; width: 100%; display: flex; flex-direction: column; gap: 7px; text-align: left; background: transparent; border: 0; color: #e8eafb; cursor: pointer; padding: 13px 40px 13px 13px; min-height: 112px; }
+.er-preset-load:disabled { cursor: wait; opacity: .65; }
+.er-preset-load strong { font-size: 14px; line-height: 1.4; }
+.er-preset-load small { font-size: 11px; color: #bac3d8; }
+.er-preset-codes { font-size: 10px; color: #94a4bf; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 100%; }
+.er-preset-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; justify-content: space-between; width: 100%; margin-top: auto; }
+.er-preset-footer time { font-size: 10px; color: #94a4bf; }
+.er-preset-footer b { color: #d9b8ff; font-size: 11px; }
+.er-preset-delete { position: absolute; right: 9px; top: 8px; display: grid; place-items: center; border: 1px solid #4a5671; border-radius: 7px; width: 27px; height: 27px; color: #cfd4e3; background: #202c42; cursor: pointer; }
+.er-preset-delete:disabled { opacity: .5; cursor: wait; }
+.er-preset-delete:hover:not(:disabled) { color: #ffb8b8; border-color: #a26b6b; }
+.er-preset-note { margin-top: 12px; }
+.er-preset-feedback { margin: 10px 0 0; color: #ffcb9e; font-size: 12px; }
+@media(max-width:560px) { .er-recent-presets { padding: 15px; } }
+/* v3: 최근 기록의 영웅/후반 장비를 고정 크기 아이콘으로 가로 정렬. */
+.er-recent-presets .er-preset-players {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 5px;
+}
+.er-recent-presets .er-preset-player {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.er-recent-presets .er-preset-player-marker {
+  flex: 0 0 24px;
+  color: #d8b6ff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.er-recent-presets .er-preset-gear-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid #2e3c58;
+  border-radius: 9px;
+}
+.er-recent-presets .er-preset-gear-label {
+  color: #c9b6e8;
+  font-size: 10px;
+  font-weight: 700;
+  margin-right: 2px;
+  flex: 0 0 auto;
+}
+/* ItemHoverTooltip의 기본 .er-tooltip-anchor {display:block} 규칙을 이 영역에서만 재정의. */
+.er-recent-presets .er-preset-item-hover {
+  display: inline-flex;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  max-height: 44px;
+  vertical-align: middle;
+}
+.er-recent-presets .er-preset-thumb {
+  display: inline-flex;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  padding: 4px;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid #72529b;
+  border-radius: 8px;
+  background: #27203b;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.er-recent-presets .er-preset-thumb:hover {
+  border-color: #c2a3ff;
+  transform: translateY(-1px);
+}
+.er-recent-presets .er-preset-thumb-late {
+  border-color: #a5863b;
+  background: #2c261c;
+}
+.er-recent-presets .er-preset-thumb img {
+  display: block;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+.er-recent-presets .er-preset-thumb-fallback {
+  font-size: 15px;
+  color: #9babc4;
+}
+@media (max-width: 560px) {
+  .er-recent-presets .er-preset-gear-group { gap: 5px; }
+  .er-recent-presets .er-preset-players { gap: 8px; }
+}

@@ -1,7 +1,15 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { searchAndSortCharacters } from "../utils/characterSearch";
 import { filterLateGameItemOptions } from "../utils/lateGameItemFilter";
 import ItemHoverTooltip from "../components/item/ItemHoverTooltip";
+import RecentRoutePresets from "../components/route/RecentRoutePresets";
+import {
+  listRecentRoutePresets, removeRecentRoutePreset, saveRecentRoutePreset,
+  type RoutePreset, type RoutePresetPlayer,
+} from "../utils/routePresetStorage";
+import { presetGearFromSelection, presetNamesFromSelection, resolvePresetPlayer, validatePresetCharacter } from "../utils/routePresetValidation";
+import { presetImagesFromSelection } from "../utils/presetItemImages";
+import { withinSoloRouteLimit } from "../utils/soloRouteScope";
 
 import {
 
@@ -725,13 +733,18 @@ export default function LumiaRouteMakePage() {
   const [selectedLateGameItems, setSelectedLateGameItems] = useState<SelectedItems>(EMPTY_SELECTED_ITEMS);
   const [lateGameItemSearch, setLateGameItemSearch] = useState("");
 
-  const [onlyTwoRegionOneDeliveryOrLess, setOnlyTwoRegionOneDeliveryOrLess] = useState(false);
+  // 2026-12: 개인 루트 정책을 최대 2지역·1배달로 통일. 프리셋도 동일 기준.
 
   const [routeResponse, setRouteResponse] = useState<RouteMakeResponse | null>(null);
 
   const [routeLoading, setRouteLoading] = useState(false);
 
   const [routeError, setRouteError] = useState<string | null>(null);
+  const [recentPresets, setRecentPresets] = useState(() => listRecentRoutePresets("SOLO"));
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [presetError, setPresetError] = useState<string | null>(null);
+  const restoreSequence = useRef(0);
+  const skipNextOptionEffect = useRef<string | null>(null);
 
 
 
@@ -794,6 +807,12 @@ export default function LumiaRouteMakePage() {
 
 
   useEffect(() => {
+    const key = selectedCharacter && selectedWeaponType
+      ? `${selectedCharacter.characterNum}|${selectedWeaponType}` : null;
+    if (key !== null && skipNextOptionEffect.current === key) {
+      skipNextOptionEffect.current = null;
+      return;
+    }
 
     setSelectedItems(EMPTY_SELECTED_ITEMS);
 
@@ -1001,6 +1020,10 @@ export default function LumiaRouteMakePage() {
 
 
   const handleSelectCharacter = (character: RouteCharacterOption) => {
+    restoreSequence.current++;
+    setRestoringId(null);
+    setPresetError(null);
+    setRouteLoading(false);
 
     const firstWeaponType = getCharacterWeaponTypes(character)[0] ?? null;
 
@@ -1015,6 +1038,10 @@ export default function LumiaRouteMakePage() {
 
 
   const handleSelectItem = (slot: EquipSlotKey, item: RouteEquipItemOption) => {
+    restoreSequence.current++;
+    setRestoringId(null);
+    setPresetError(null);
+    setRouteLoading(false);
 
     setSelectedItems((prev) => ({
 
@@ -1032,6 +1059,10 @@ export default function LumiaRouteMakePage() {
 
 
   const handleSelectLateGameItem = (slot: EquipSlotKey, item: RouteEquipItemOption) => {
+    restoreSequence.current++;
+    setRestoringId(null);
+    setPresetError(null);
+    setRouteLoading(false);
 
     setSelectedLateGameItems((prev) => ({
 
@@ -1049,6 +1080,72 @@ export default function LumiaRouteMakePage() {
 
 
 
+  /** 저장된 세팅의 번호를 현재 API 후보와 대조한 뒤, 복원과 루트 검색을 한 번에 수행 */
+  const handleRestorePreset = async (preset: RoutePreset) => {
+    if (restoringId !== null || routeLoading || charactersLoading) return;
+    const sequence = ++restoreSequence.current;
+    setRestoringId(preset.id);
+    setPresetError(null);
+    setRouteError(null);
+    setRouteResponse(null);
+    try {
+      const player = preset.players[0];
+      validatePresetCharacter(player, characters);
+      const [nextOptions, nextLateRaw] = await Promise.all([
+        fetchRouteItemOptions(player.characterNum, player.weaponType),
+        fetchLateGameItemOptions(player.characterNum, player.weaponType),
+      ]);
+      if (restoreSequence.current !== sequence) return;
+      const nextLate = filterLateGameItemOptions(nextLateRaw);
+      const resolved = resolvePresetPlayer(player, characters, nextOptions, nextLate, "SOLO");
+      if (restoreSequence.current !== sequence) return;
+
+      const key = `${player.characterNum}|${player.weaponType}`;
+      if (selectedCharacter?.characterNum !== player.characterNum || selectedWeaponType !== player.weaponType) {
+        skipNextOptionEffect.current = key;
+      }
+      setSelectedCharacter(resolved.character);
+      setSelectedWeaponType(player.weaponType);
+      setItemOptions(nextOptions);
+      setLateGameItemOptions(nextLate);
+      setItemOptionsError(null);
+      setLateGameItemOptionsError(null);
+      setItemOptionsLoading(false);
+      setLateGameItemOptionsLoading(false);
+      setSelectedItems(resolved.epic);
+      setSelectedLateGameItems(resolved.late);
+      setQuery("");
+      setWeaponFilter("ALL");
+      setRecentPresets(saveRecentRoutePreset("SOLO", [{
+        ...player, displayNames: {
+          epic: presetNamesFromSelection(resolved.epic),
+          late: presetNamesFromSelection(resolved.late),
+        },
+        displayImages: { epic: presetImagesFromSelection(resolved.epic, player.weaponType),
+          late: presetImagesFromSelection(resolved.late, player.weaponType) },
+      }]));
+
+      setRouteLoading(true);
+      const result = await makeRoutes({
+        characterNum: player.characterNum,
+        weaponType: player.weaponType,
+        selectedItemCodes: resolved.epicCodes,
+        selectedLateGameItemCodes: resolved.lateCodes,
+        onlyTwoRegionOneDeliveryOrLess: true,
+      });
+      if (restoreSequence.current === sequence) setRouteResponse(withinSoloRouteLimit(result));
+    } catch (error) {
+      if (restoreSequence.current === sequence) {
+        setPresetError(toErrorMessage(error, "기록을 검증하거나 다시 검색하지 못했어."));
+      }
+    } finally {
+      if (restoreSequence.current === sequence) {
+        setRestoringId(null);
+        setRouteLoading(false);
+      }
+    }
+  };
+
   const handleMakeRoutes = async () => {
 
     if (!selectedCharacter || !selectedWeaponType || !allRequiredItemsSelected) {
@@ -1059,14 +1156,24 @@ export default function LumiaRouteMakePage() {
 
 
 
+    const sequence = ++restoreSequence.current;
+    setPresetError(null);
     setRouteLoading(true);
-
     setRouteError(null);
-
-
-
+    const player: RoutePresetPlayer = {
+      characterNum: selectedCharacter.characterNum,
+      weaponType: selectedWeaponType,
+      epic: presetGearFromSelection(selectedItems),
+      late: presetGearFromSelection(selectedLateGameItems),
+      displayNames: {
+        epic: presetNamesFromSelection(selectedItems),
+        late: presetNamesFromSelection(selectedLateGameItems),
+      },
+      displayImages: { epic: presetImagesFromSelection(selectedItems, selectedWeaponType),
+        late: presetImagesFromSelection(selectedLateGameItems, selectedWeaponType) },
+    };
+    setRecentPresets(saveRecentRoutePreset("SOLO", [player]));
     try {
-
       const response = await makeRoutes({
 
         characterNum: selectedCharacter.characterNum,
@@ -1075,7 +1182,7 @@ export default function LumiaRouteMakePage() {
 
         selectedItemCodes,
 
-        onlyTwoRegionOneDeliveryOrLess,
+        onlyTwoRegionOneDeliveryOrLess: true,
 
         selectedLateGameItemCodes,
 
@@ -1083,15 +1190,15 @@ export default function LumiaRouteMakePage() {
 
 
 
-      setRouteResponse(response);
+      if (restoreSequence.current === sequence) setRouteResponse(withinSoloRouteLimit(response));
 
     } catch (error) {
 
-      setRouteError(toErrorMessage(error, "루트 제작 요청에 실패했습니다."));
+      if (restoreSequence.current === sequence) setRouteError(toErrorMessage(error, "루트 제작 요청에 실패했습니다."));
 
     } finally {
 
-      setRouteLoading(false);
+      if (restoreSequence.current === sequence) setRouteLoading(false);
 
     }
 
@@ -1109,7 +1216,7 @@ export default function LumiaRouteMakePage() {
 
         <h1 className="er-title">
 
-          실험체와 아이템을 고르고 <em>3지역 이내의 루트</em>를 계산합니다
+          실험체와 아이템을 고르고 <em>2지역·1배달 이내 루트</em>를 계산합니다
 
         </h1>
 
@@ -1123,7 +1230,10 @@ export default function LumiaRouteMakePage() {
 
       </section>
 
-
+      <RecentRoutePresets mode="SOLO" presets={recentPresets} characters={characters}
+        busyId={restoringId ?? (routeLoading ? "__searching__" : null)} onRestore={preset => { void handleRestorePreset(preset); }}
+        onDelete={id => { setRecentPresets(removeRecentRoutePreset(id, "SOLO")); setPresetError(null); }} />
+      {presetError && <div className="er-error er-mt-16" role="alert">최근 검색 기록: {presetError}</div>}
 
       <div className="er-root-steps">
 
@@ -1537,9 +1647,7 @@ export default function LumiaRouteMakePage() {
 
                 <p className="er-section-desc">
 
-                  1루트 노배달 → 1루트 1배달 → 2루트 노배달 → 2루트 1배달 → 3루트
-
-                  노배달 순으로 표기해줍니다.
+                  1지역 노배달 → 1지역 1배달 → 2지역 노배달 → 2지역 1배달 순으로 추천합니다.
 
                 </p>
 
@@ -1549,27 +1657,7 @@ export default function LumiaRouteMakePage() {
 
 
 
-            <label className="er-toggle-row">
-
-              <input
-
-                type="checkbox"
-
-                checked={onlyTwoRegionOneDeliveryOrLess}
-
-                onChange={(event) => setOnlyTwoRegionOneDeliveryOrLess(event.target.checked)}
-
-              />
-
-              <span>
-
-                2루트 1배달 이내 후보만 보기
-
-                <em>1루트/2루트 후보만 보고 싶을 때 사용</em>
-
-              </span>
-
-            </label>
+            <p className="er-section-desc">현재 개인 루트 추천은 최대 2지역·원격배달 1회로 제한됩니다.</p>
 
             <button
 
@@ -1683,7 +1771,13 @@ export default function LumiaRouteMakePage() {
 
                   className={"er-chip" + (selectedWeaponType === weaponType ? " active" : "")}
 
-                  onClick={() => setSelectedWeaponType(weaponType)}
+                  onClick={() => {
+                    restoreSequence.current++;
+                    setRestoringId(null);
+                    setPresetError(null);
+                    setRouteLoading(false);
+                    setSelectedWeaponType(weaponType);
+                  }}
 
                 >
 
@@ -2067,9 +2161,7 @@ function RouteResultView({ response }: RouteResultViewProps) {
 
         <div className="er-empty er-mt-16">
 
-          조건에 맞는 루트 후보가 없습니다. 2루트 1배달 이내 옵션을 껐거나 장비 조합을
-
-          바꿔서 다시 시도해보세요.
+          2지역·1배달 이내에서 가능한 루트가 없습니다. 장비 조합을 바꿔서 다시 시도해보세요.
 
         </div>
 

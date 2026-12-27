@@ -16,6 +16,13 @@ import {
 import { MATERIAL_CATALOG } from "../data/materialCatalog";
 import { searchAndSortCharacters } from "../utils/characterSearch";
 import ItemHoverTooltip from "../components/item/ItemHoverTooltip";
+import RecentRoutePresets from "../components/route/RecentRoutePresets";
+import {
+  emptyPresetGear, emptyPresetImages, listRecentRoutePresets, removeRecentRoutePreset, saveRecentRoutePreset,
+  type RoutePreset, type RoutePresetPlayer,
+} from "../utils/routePresetStorage";
+import { presetGearFromSelection, presetNamesFromSelection, resolvePresetPlayer, validatePresetCharacter } from "../utils/routePresetValidation";
+import { presetImagesFromSelection } from "../utils/presetItemImages";
 import "../styles/team-route.css";
 
 type Slot = "weapon" | "chest" | "head" | "arm" | "leg";
@@ -259,6 +266,8 @@ export default function TeamRouteMakePage() {
   const [requestError, setRequestError] = useState<string | null>(null);
   const optionsCache = useRef(new Map<string, RouteItemOptionResponse>());
   const requestSequence = useRef(0);
+  const [recentPresets, setRecentPresets] = useState(() => listRecentRoutePresets("TEAM"));
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -272,6 +281,8 @@ export default function TeamRouteMakePage() {
 
   const editMember = useCallback((index: number, change: Partial<MemberDraft>) => {
     requestSequence.current++;
+    setRestoringId(null);
+    setRequesting(false);
     setMembers(prev => prev.map((m, i) => i === index ? { ...m, ...change } : m));
     setResponse(null); setRequestError(null); setShowAll(false);
   }, []);
@@ -317,10 +328,81 @@ export default function TeamRouteMakePage() {
     (c) => [c.charKorName || c.charName, c.charName, c.charCode, String(c.characterNum)],
   ), [characters, pickerSearch]);
 
+  const handleRestorePreset = async (preset: RoutePreset) => {
+    if (requesting || restoringId !== null || charactersLoading) return;
+    setRequesting(true);
+    setRestoringId(preset.id);
+    setRequestError(null);
+    setResponse(null);
+    setShowAll(false);
+    if (destinationMode === "FIXED" && (meetingRegionId === "" || !regions.some(r => r.regionId === meetingRegionId))) {
+      setRequestError("먼저 유효한 합류 지역을 선택해 줘.");
+      setRestoringId(null);
+      setRequesting(false);
+      return;
+    }
+    const seq = ++requestSequence.current;
+    try {
+      // 각 팀원의 현재 캐릭터·무기·슬롯 선택지를 조회하여 패치 후에도 유효한지 검증.
+      const checked = await Promise.all(preset.players.map(async (player) => {
+        validatePresetCharacter(player, characters);
+        const key = `${player.characterNum}|${player.weaponType}`;
+        const itemOptions = await fetchRouteItemOptions(player.characterNum, player.weaponType);
+        const selection = resolvePresetPlayer(player, characters, itemOptions, null, "TEAM");
+        return { key, itemOptions, selection, player };
+      }));
+      if (requestSequence.current !== seq) return;
+      checked.forEach(({ key, itemOptions }) => optionsCache.current.set(key, itemOptions));
+      setMembers(checked.map(({ player, selection }) => ({
+        characterNum: player.characterNum,
+        weaponType: player.weaponType,
+        selected: selection.epic,
+      })));
+      setOptions(checked.map(x => x.itemOptions));
+      setOptionsLoading([false, false, false]);
+      setOptionsError([null, null, null]);
+      setCharacterPicker(null);
+      setItemPicker(null);
+      setRecentPresets(saveRecentRoutePreset("TEAM", checked.map(({ player, selection }) => ({
+        ...player, displayNames: {
+          epic: presetNamesFromSelection(selection.epic), late: presetNamesFromSelection(selection.late),
+        },
+        displayImages: { epic: presetImagesFromSelection(selection.epic, player.weaponType),
+          late: presetImagesFromSelection(selection.late, player.weaponType) },
+      }))));
+
+      const result = await makeTeamRoutes({
+        optimizationMode,
+        meetingRegionId: destinationMode === "FIXED" ? Number(meetingRegionId) : null,
+        members: checked.map(({ player, selection }) => ({
+          characterNum: player.characterNum,
+          weaponType: player.weaponType,
+          selectedItemCodes: selection.epicCodes,
+        })),
+      });
+      if (requestSequence.current === seq) setResponse(result);
+    } catch (error) {
+      if (requestSequence.current === seq) setRequestError(`최근 검색 기록을 사용할 수 없어: ${toError(error)}`);
+    } finally {
+      if (requestSequence.current === seq) {
+        setRestoringId(null);
+        setRequesting(false);
+      }
+    }
+  };
+
   const submit = async () => {
     if (!canSubmit) return;
     setRequesting(true); setRequestError(null); setShowAll(false); setResponse(null);
     const seq = ++requestSequence.current;
+    const players: RoutePresetPlayer[] = members.map(m => ({
+      characterNum: m.characterNum!, weaponType: m.weaponType,
+      epic: presetGearFromSelection(m.selected), late: emptyPresetGear(),
+      displayNames: { epic: presetNamesFromSelection(m.selected),
+        late: { weapon: null, chest: null, head: null, arm: null, leg: null } },
+      displayImages: { epic: presetImagesFromSelection(m.selected, m.weaponType), late: emptyPresetImages() },
+    }));
+    setRecentPresets(saveRecentRoutePreset("TEAM", players));
     try {
       const result = await makeTeamRoutes({
         optimizationMode, meetingRegionId: destinationMode === "FIXED" ? Number(meetingRegionId) : null,
@@ -330,13 +412,17 @@ export default function TeamRouteMakePage() {
     } catch (e) { if (requestSequence.current === seq) setRequestError(toError(e)); }
     finally { if (requestSequence.current === seq) setRequesting(false); }
   };
-  const clearResults = () => { requestSequence.current++; setResponse(null); setRequestError(null); setShowAll(false); };
+  const clearResults = () => { requestSequence.current++; setResponse(null); setRequestError(null); setShowAll(false); setRequesting(false); setRestoringId(null); };
   return <div className="er-page team-page">
     <section className="er-hero team-hero">
       <span className="er-kicker">3 PLAYER TEAM ROUTE</span>
       <h1 className="er-title">3인 팀 <em>루트 제작</em></h1>
       <p className="er-subtitle">3명의 실험체와 영웅 장비 5부위씩 선택하면, 함께 합류해서 재료를 공유할 수 있는 2지역 루트를 추천해줍니다.</p>
     </section>
+
+    <RecentRoutePresets mode="TEAM" presets={recentPresets} characters={characters}
+      busyId={restoringId ?? (requesting ? "__searching__" : null)} onRestore={preset => { void handleRestorePreset(preset); }}
+      onDelete={id => { setRecentPresets(removeRecentRoutePreset(id, "TEAM")); setRequestError(null); }} />
 
     <section className="team-section">
       <div className="team-section-title"><div><span className="team-step">01</span><h2>팀원과 보라템 선택</h2></div><p>무기군을 먼저 선택하면 해당 실험체의 영웅 아이템을 불러옵니다.</p></div>
